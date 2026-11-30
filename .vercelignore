@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+.git
+.vercel
+_migrasi
+uploads
+PASSWORD-AWAL.txt
+ALVIERA*.png
+config.php
+*.tgz
+pasang-kunci.php

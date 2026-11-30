@@ -1,0 +1,25 @@
+{
+	# Vercel memasang HTTPS di depan container
+	auto_https off
+	frankenphp
+}
+
+:{$PORT:80} {
+	root * /app/public
+	encode zstd gzip
+
+	# File yang tidak boleh dibuka dari browser
+	@rahasia path /lib/* /docker/* /_migrasi/* /uploads/*.php /setup.php /.env* /Dockerfile /Caddyfile /PASSWORD-AWAL.txt /*.md /.git/*
+	respond @rahasia 404
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Frame-Options SAMEORIGIN
+		-Server
+	}
+	@aset path /assets/*
+	header @aset Cache-Control "public, max-age=86400"
+
+	php_server
+}

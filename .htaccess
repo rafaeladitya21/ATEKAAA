@@ -1,0 +1,3 @@
+<FilesMatch "^(\.env.*|setup\.php|PASSWORD-AWAL\.txt|Dockerfile|Caddyfile)$">
+  Require all denied
+</FilesMatch>

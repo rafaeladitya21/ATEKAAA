@@ -1,0 +1,11 @@
+.env
+.vercel
+_migrasi/
+uploads/
+PASSWORD-AWAL.txt
+*.tgz
+
+.vercel
+.env*
+.env.token
+pasang-kunci.php
