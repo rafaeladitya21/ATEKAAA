@@ -63,6 +63,7 @@ const IK = {
   tas: '<path d="M4 7h16l-1.5 13h-13z"/><path d="M8 7a4 4 0 0 1 8 0"/>',
   uang: '<rect x="2" y="6" width="20" height="13" rx="2"/><circle cx="12" cy="12.5" r="2.5"/>',
   naik: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+  turun: '<path d="M3 7l6 6 4-4 8 8"/><path d="M15 17h6v-6"/>',
   struk: '<path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
   kalender: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/>',
   titik3: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
@@ -87,6 +88,8 @@ const IK = {
   matahari: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
 };
 const ikon = (n, size, sw) => svg(IK[n] || '', size, sw);
+/** Ikon tren ↗ / ↘ sejajar teks, untuk perbandingan persen. */
+const ikonTren = (naik) => `<span class="ikon-tren">${ikon(naik ? 'naik' : 'turun', 14, 2.2)}</span>`;
 
 // Ilustrasi barang (garis, 64×64). f1 = isian kertas, f2 = abu, f3 = solid.
 const ILUS = {
@@ -162,6 +165,7 @@ const S = {
   info: null,
   halaman: null,
   modeGrafik: 'minggu',
+  modePerforma: 'bulan',
   keuBulan: null,
   produkFilter: 'semua',
   produkCari: '',
@@ -383,7 +387,7 @@ function modalKalkulator(input, opsi) {
     judul: jual ? 'Kalkulator harga jual' : 'Kalkulator harga beli',
     isi: `
       ${jual ? `<div class="kolom" style="gap:8px">
-          <div class="antara"><span style="font-size:13px;font-weight:600">Untung dari harga beli</span><span class="muted" style="font-size:12px">${beli ? 'Harga beli ' + rp(beli) : 'Isi harga beli dulu'}</span></div>
+          <div class="antara"><span style="font-size:13px;font-weight: 700">Untung dari harga beli</span><span class="muted" style="font-size:12px">${beli ? 'Harga beli ' + rp(beli) : 'Isi harga beli dulu'}</span></div>
           <div class="kalk-cepat">${[10, 20, 25, 30, 50, 100].map((p) => `<button type="button" class="btn" data-markup="${p}"${beli ? '' : ' disabled'}>${p === 100 ? '×2' : '+' + p + '%'}</button>`).join('')}</div>
         </div>`
       : `<div class="info" style="padding:10px 14px;font-size:13px">${ikon('info', 18)}<span class="muted">Beli per pak/dus? Ketik <strong class="tegas">harga pak ÷ isi</strong>, mis. 30000 ÷ 12 = harga per ${esc(satuan)}.</span></div>`}
@@ -400,7 +404,7 @@ function modalKalkulator(input, opsi) {
         <button type="button" class="btn op" data-t=")">)</button>
       </div>
       ${jual ? `<div class="kolom" style="gap:8px">
-          <span style="font-size:13px;font-weight:600">Bulatkan ke atas</span>
+          <span style="font-size:13px;font-weight: 700">Bulatkan ke atas</span>
           <div class="seg" role="group" aria-label="Pembulatan">${[[0, 'Tidak'], [100, 'Rp 100'], [500, 'Rp 500'], [1000, 'Rp 1.000']].map(([v, l]) => `<button type="button" data-bulat="${v}" aria-pressed="${bulat === v}">${l}</button>`).join('')}</div>
         </div>` : ''}`,
     kaki: `<button type="button" class="btn" data-tutup>Batal</button><button type="button" class="btn btn-hitam" data-pakai>Pakai harga ini</button>`,
@@ -620,6 +624,8 @@ async function segarkanInfo() {
 
 // Tampilan "stok menipis" sementara dimatikan (permintaan pemilik). Ubah ke true untuk menampilkan lagi.
 const TAMPIL_MENIPIS = true;
+// Batas stok menipis: sama rata untuk semua barang (stok ≤ 3).
+const BATAS_MENIPIS = 3;
 
 // ---------- Grafik batang ----------
 function skalaRapi(maks) {
@@ -635,12 +641,15 @@ function skalaRapi(maks) {
  * mode 'tumpuk': batang pendapatan (abu) berisi untung (hitam)
  * mode 'ganda' : dua batang bersebelahan (pendapatan abu, untung bersih hitam)
  */
-function grafikBatang(data, { mode = 'tumpuk', labelUntung = 'Untung', jarangLabel = false } = {}) {
+function grafikBatang(data, { mode: modeAwal = 'tumpuk', labelUntung = 'Untung', jarangLabel = false, seri = false } = {}) {
   const maks = Math.max(1, ...data.map((d) => Math.max(d.pendapatan, d.untung)));
   const { atas, langkah } = skalaRapi(maks);
+  const mode = modeAwal;
   const n = data.length;
-  const gap = n > 14 ? 4 : n > 8 ? 10 : 18;
-  const kol = `repeat(${n}, minmax(0, 1fr))`;
+  // Banyak titik (mis. harian 31 hari): tiap hari tetap 2 balok, grafik bisa digeser ke samping.
+  const gulir = seri && n > 14;
+  const gap = gulir ? 6 : n > 14 ? 3 : n > 8 ? 10 : 18;
+  const kol = gulir ? `repeat(${n}, 34px)` : `repeat(${n}, minmax(0, 1fr))`;
   const garis = [4, 3, 2, 1, 0].map((i) => `<div><span>${i ? rpSingkat(langkah * i).replace('Rp ', '') : '0'}</span></div>`).join('');
   const batang = data.map((d, i) => {
     const pH = Math.max(0, (d.pendapatan / atas) * 100);
@@ -649,6 +658,7 @@ function grafikBatang(data, { mode = 'tumpuk', labelUntung = 'Untung', jarangLab
     const lengkap = `<span class="tip lengkap"><b>${esc(d.judul)}</b>Pendapatan ${rp(d.pendapatan)}<br>${esc(labelUntung)} ${rp(d.untung)}</span>`;
     const ringkas = d.aktif && d.pendapatan ? `<span class="tip ringkas">${rpSingkat(d.pendapatan)}</span>` : '';
     const aria = `${d.judul}: pendapatan ${rp(d.pendapatan)}, ${labelUntung.toLowerCase()} ${rp(d.untung)}`;
+    if (seri && (d.nanti || (!d.pendapatan && d.untung <= 0))) return `<div class="${kelas}"${d.nanti ? '' : ` tabindex="0" role="img" aria-label="${esc(aria)}"`}></div>`;
     if (mode === 'ganda') {
       const tinggi = Math.max(pH, (uPos / atas) * 100);
       const dasar = Math.max(d.pendapatan, uPos, 1);
@@ -667,14 +677,29 @@ function grafikBatang(data, { mode = 'tumpuk', labelUntung = 'Untung', jarangLab
       </div></div>`;
   }).join('');
   const label = data.map((d, i) => {
-    const tampil = !jarangLabel || d.aktif || i === 0 || (i + 1) % 5 === 0;
+    const tampil = gulir || !jarangLabel || i === 0 || (i + 1) % 5 === 0;
     return `<span class="${d.aktif ? 'aktif' : ''}">${tampil ? esc(d.label) : ''}</span>`;
   }).join('');
+  if (gulir) {
+    const angka = [4, 3, 2, 1, 0].map((i) => `<span>${i ? rpSingkat(langkah * i).replace('Rp ', '') : '0'}</span>`).join('');
+    const garisSaja = [0, 1, 2, 3, 4].map(() => '<div></div>').join('');
+    return `<div class="grafik-geser">
+      <div class="tip-melayang" aria-hidden="true"></div>
+      <div class="sumbu-y">${angka}</div>
+      <div class="gulir" data-gulir>
+        <div style="position:relative;width:max-content;min-width:100%">
+          <div class="grafik-garis">${garisSaja}</div>
+          <div class="grafik seri" style="--gap:${gap}px;grid-template-columns:${kol};grid-template-rows:100%">${batang}</div>
+        </div>
+        <div class="grafik-label" style="--gap:${gap}px;grid-template-columns:${kol};width:max-content">${label}</div>
+      </div>
+    </div>`;
+  }
   return `<div style="position:relative;padding-left:40px">
       <div class="grafik-garis sumbu">${garis}</div>
-      <div class="grafik" style="--gap:${gap}px;grid-template-columns:${kol};grid-template-rows:100%">${batang}</div>
+      <div class="grafik${seri ? ' seri' : ''}" style="--gap:${gap}px;grid-template-columns:${kol};grid-template-rows:100%">${batang}</div>
     </div>
-    <div class="grafik-label" style="--gap:${gap}px;grid-template-columns:${kol};padding-left:40px">${label}</div>`;
+    <div class="grafik-label${jarangLabel ? ' jarang' : ''}" style="--gap:${gap}px;grid-template-columns:${kol};padding-left:40px">${label}</div>`;
 }
 
 /** Kurva halus monoton (tidak melewati titik / tidak turun di bawah 0) untuk titik [[x,y],...]. */
@@ -750,6 +775,51 @@ function grafikKurva(data, { labelUntung = 'Untung', jarangLabel = false } = {})
     <div class="grafik-label" style="--gap:0px;grid-template-columns:${kol};padding-left:40px">${label}</div>`;
 }
 
+/** Tooltip grafik geser: ditaruh di luar area gulir agar tidak terpotong, posisinya dijaga tetap di dalam kartu. */
+function tampilTipGeser(kol) {
+  const wadah = kol.closest('.grafik-geser');
+  const tip = wadah && wadah.querySelector('.tip-melayang');
+  const isi = kol.querySelector('.tip.lengkap');
+  if (!tip || !isi) return;
+  tip.innerHTML = isi.innerHTML;
+  tip.classList.add('tampil');
+  const w = wadah.getBoundingClientRect();
+  const k = (kol.firstElementChild || kol).getBoundingClientRect();
+  const lebar = tip.offsetWidth;
+  let kiri = k.left - w.left + k.width / 2 - lebar / 2;
+  kiri = Math.max(0, Math.min(kiri, w.width - lebar));
+  tip.style.left = kiri + 'px';
+  tip.style.top = Math.max(0, k.top - w.top - tip.offsetHeight - 8) + 'px';
+}
+function sembunyiTipGeser(kol) {
+  const tip = kol.closest('.grafik-geser')?.querySelector('.tip-melayang');
+  if (tip) tip.classList.remove('tampil');
+}
+['mouseover', 'focusin'].forEach((ev) => document.addEventListener(ev, (e) => {
+  const kol = e.target.closest?.('.gulir .kol');
+  if (kol) tampilTipGeser(kol);
+}));
+['mouseout', 'focusout'].forEach((ev) => document.addEventListener(ev, (e) => {
+  const kol = e.target.closest?.('.gulir .kol');
+  if (kol && !kol.contains(e.relatedTarget)) sembunyiTipGeser(kol);
+}));
+document.addEventListener('scroll', (e) => {
+  if (e.target.classList?.contains('gulir')) e.target.closest('.grafik-geser')?.querySelector('.tip-melayang')?.classList.remove('tampil');
+}, true);
+
+/** Geser grafik harian supaya hari ini terlihat (dipanggil setelah grafik dipasang). */
+function gulirKeAktif(akar) {
+  $$('[data-gulir]', akar).forEach((g) => {
+    const a = g.querySelector('.kol.aktif');
+    g.scrollLeft = a ? a.offsetLeft - g.clientWidth / 2 + a.offsetWidth / 2 : g.scrollWidth;
+  });
+}
+
+/** Grafik balok pendapatan & untung (warna seri). */
+function grafikPilihan(data, opsi = {}) {
+  return grafikBatang(data, { ...opsi, mode: 'ganda', seri: true });
+}
+
 // ---------- Halaman: Beranda ----------
 async function halamanBeranda(view) {
   const d = await api('beranda', null, { mode: S.modeGrafik });
@@ -759,7 +829,7 @@ async function halamanBeranda(view) {
   let banding = 'Belum ada data kemarin';
   if (kem.pendapatan > 0) {
     const ch = Math.round(((hi.pendapatan - kem.pendapatan) / kem.pendapatan) * 100);
-    banding = `${ch >= 0 ? '▲' : '▼'} ${Math.abs(ch)}% dari kemarin`;
+    banding = `${ikonTren(ch >= 0)}${Math.abs(ch)}% dari kemarin`;
   }
   const margin = persen(hi.untung, hi.pendapatan);
   const rata = hi.n ? Math.round(hi.pendapatan / hi.n) : 0;
@@ -800,14 +870,21 @@ async function halamanBeranda(view) {
         </div>
       </section>`}
 
-      ${menipis.length ? `<section class="card kartu-menipis kolom" style="gap:12px">
-        <div class="antara"><h2 class="judul-kartu">Stok menipis</h2><span class="badge b-warn">${ribuan(menipis.length)} barang</span></div>
-        ${menipis.map((m, i) => `${i ? '<div class="garis-tipis"></div>' : ''}<div class="antara">
-          <span style="font-size:15px;font-weight:600;line-height:1.35">${esc(m.nama)}</span>
-          <span class="badge-stok ${m.stok <= Math.max(1, Math.floor(m.stok_min / 3)) ? 'b-bahaya' : 'b-warn'}">${ikon('awas', 14, 2.4)}Sisa ${ribuan(m.stok)} ${esc(m.satuan)}</span>
-        </div>`).join('')}
-        <button type="button" class="btn btn-lembut" data-belanja>Catat belanja stok</button>
-      </section>` : ''}
+      ${menipis.length ? `<details class="card kartu-menipis">
+        <summary class="antara">
+          <h2 class="judul-kartu">Stok menipis</h2>
+          <span style="display:flex;align-items:center;gap:8px"><span class="badge b-warn">${ribuan(menipis.length)} barang</span><span class="panah">${ikon('kanan', 18, 2.4)}</span></span>
+        </summary>
+        <div class="kolom" style="gap:12px;margin-top:12px">
+          <div class="daftar-menipis kolom" style="gap:12px">
+          ${menipis.map((m, i) => `${i ? '<div class="garis-tipis"></div>' : ''}<div class="antara">
+            <span style="font-size:15px;font-weight: 400;line-height:1.35">${esc(m.nama)}</span>
+            <span class="badge-stok ${m.stok <= 1 ? 'b-bahaya' : 'b-warn'}">${ikon('awas', 14, 2.4)}Sisa ${ribuan(m.stok)} ${esc(m.satuan)}</span>
+          </div>`).join('')}
+          </div>
+          <button type="button" class="btn btn-lembut" data-belanja>Catat belanja stok</button>
+        </div>
+      </details>` : ''}
 
       <a href="#riwayat" class="baris-tautan">
         <span class="kolom" style="gap:2px"><strong>Riwayat transaksi</strong><span class="muted-2">Lihat rincian atau batalkan transaksi</span></span>
@@ -818,7 +895,7 @@ async function halamanBeranda(view) {
         ${ikon('kanan', 20, 2.2)}
       </a>
       <div class="baris-tautan hanya-hp" style="justify-content:space-between">
-        <a href="#pengaturan" style="display:flex;align-items:center;gap:10px;color:inherit;text-decoration:none;font-weight:600;flex:1;min-height:44px">${ikon('pengaturan', 20)}Pengaturan</a>
+        <a href="#pengaturan" style="display:flex;align-items:center;gap:10px;color:inherit;text-decoration:none;font-weight: 700;flex:1;min-height:44px">${ikon('pengaturan', 20)}Pengaturan</a>
         <div class="alat alat-hp" data-alat></div>
       </div>
     </div>
@@ -828,24 +905,25 @@ async function halamanBeranda(view) {
         <div class="antara" style="align-items:flex-start;flex-wrap:wrap">
           <div><h2 class="judul-kartu" data-judul-grafik>${judulGrafik[S.modeGrafik]}</h2>
             <div class="legenda" style="margin-top:10px"><span><i class="seri-p"></i>Pendapatan</span><span><i class="seri-u"></i>Untung</span></div></div>
-          <div class="seg" role="group" aria-label="Rentang grafik">
+          <div class="seg kecil" role="group" aria-label="Rentang grafik">
             ${['minggu', 'bulan', 'tahun'].map((m) => `<button type="button" data-mode="${m}" aria-pressed="${S.modeGrafik === m}">${m[0].toUpperCase() + m.slice(1)}</button>`).join('')}
           </div>
         </div>
-        <div data-grafik>${grafikKurva(d.grafik, { jarangLabel: S.modeGrafik === 'bulan' })}</div>
+        <div data-grafik>${grafikPilihan(d.grafik, { jarangLabel: S.modeGrafik === 'bulan' })}</div>
       </section>
 
       <section class="card pad kolom">
         <div class="antara"><h2 class="judul-kartu">Paling laku hari ini</h2><span class="muted" style="font-size:13px">Pendapatan</span></div>
         ${d.top.length ? `<ol class="peringkat">${d.top.map((t, i) => `
           <li><span class="no${i === 0 ? ' satu' : ''}">${i + 1}</span>
-          <div style="flex:1;min-width:0"><div style="font-weight:600">${esc(t.nama)}</div><div class="muted" style="font-size:12px">${ribuan(t.qty)} ${t.satuan === 'lbr' ? 'lembar' : esc(t.satuan)}${Number(t.is_jasa) ? '' : ' terjual'}</div></div>
+          <div style="flex:1;min-width:0"><div style="font-weight: 700">${esc(t.nama)}</div><div class="muted" style="font-size:12px">${ribuan(t.qty)} ${t.satuan === 'lbr' ? 'lembar' : esc(t.satuan)}${Number(t.is_jasa) ? '' : ' terjual'}</div></div>
           <strong class="num">${rp(t.pendapatan)}</strong></li>`).join('')}</ol>`
         : `<div class="kosong">Belum ada penjualan hari ini.<br><a href="#kasir">Buka kasir</a></div>`}
       </section>
     </div>
   </div>`;
   renderAlat();
+  gulirKeAktif(view);
 
   view.onclick = async (e) => {
     const tb = e.target.closest('[data-tutupbuku]');
@@ -857,7 +935,8 @@ async function halamanBeranda(view) {
       $('[data-judul-grafik]', view).textContent = judulGrafik[S.modeGrafik];
       try {
         const g = await api('grafik', null, { mode: S.modeGrafik });
-        $('[data-grafik]', view).innerHTML = grafikKurva(g.grafik, { jarangLabel: S.modeGrafik === 'bulan' });
+        $('[data-grafik]', view).innerHTML = grafikPilihan(g.grafik, { jarangLabel: S.modeGrafik === 'bulan' });
+        gulirKeAktif(view);
       } catch (err) { toast(err.message, true); }
       return;
     }
@@ -1008,7 +1087,7 @@ function renderGridKasir() {
   const daftar = produkTersaring();
   $('[data-grid]').innerHTML = daftar.map((p) => {
     const habis = !p.is_jasa && p.stok <= 0;
-    const tipis = !p.is_jasa && !habis && p.stok <= p.stok_min;
+    const tipis = !p.is_jasa && !habis && p.stok <= BATAS_MENIPIS;
     const qty = jumlahDiNota.get(p.id);
     const sub = p.is_jasa ? (p.satuan === 'lbr' ? 'Isi jumlah lembar' : 'Jasa') : habis ? 'Stok habis' : tipis ? `Sisa ${ribuan(p.stok)} ${esc(p.satuan)}` : `Stok ${ribuan(p.stok)}`;
     return `<button type="button" class="prod${p.is_jasa ? ' jasa' : ''}${habis ? ' habis' : ''}${qty ? ' dipilih' : ''}" data-pid="${p.id}" ${habis ? 'aria-disabled="true"' : ''} aria-label="${esc(p.nama)}, ${rp(p.harga_jual)}${qty ? `, ${qty} di nota` : ''}">
@@ -1022,7 +1101,7 @@ function renderGridKasir() {
         </span>
       </span>
     </button>`;
-  }).join('') + `<button type="button" class="prod manual" data-manual>${ikon('tambah', 22)}<span style="font-size:14px;font-weight:600">Barang lain (isi manual)</span></button>`;
+  }).join('') + `<button type="button" class="prod manual" data-manual>${ikon('tambah', 22)}<span style="font-size:14px;font-weight: 700">Barang lain (isi manual)</span></button>`;
 }
 
 // lembar=false. pakaiSheet=true: buka sheet "Pilih jumlah" (ketuk barang). false: langsung +1 (scan barcode / Enter).
@@ -1046,7 +1125,7 @@ function sheetPilihJumlah(p) {
   const ada = k.items.find((i) => i.produk_id === p.id && !i.besar);
   const maks = p.is_jasa ? Infinity : p.stok - stokTerpakai(p.id, ada);
   let qty = ada ? ada.qty : 1;
-  const tipis = !p.is_jasa && p.stok <= p.stok_min;
+  const tipis = !p.is_jasa && p.stok <= BATAS_MENIPIS;
   const stokTeks = p.is_jasa ? 'Jasa' : tipis ? `Sisa ${ribuan(p.stok)} ${esc(p.satuan)}` : `Stok ${ribuan(p.stok)}`;
   modal({
     judul: 'Pilih jumlah',
@@ -1279,7 +1358,7 @@ function renderNota() {
         <button type="button" class="pilihan" role="radio" data-metode="qris" aria-checked="${k.metode === 'qris'}">QRIS / Transfer</button>
       </div>
       ${k.metode === 'tunai' ? `
-        <label for="uang" style="font-size:13px;font-weight:600;margin-top:4px">Uang diterima</label>
+        <label for="uang" style="font-size:13px;font-weight: 700;margin-top:4px">Uang diterima</label>
         <input id="uang" class="field input-uang num" data-uang placeholder="Rp 0" value="${nilaiUang(k.uang)}">
         <div class="cepat" data-cepat></div>
         <div class="kembalian" data-kembalian></div>`
@@ -1393,15 +1472,15 @@ function updateBayar() {
     const kembali = k.uang - n.total;
     if (!k.uang) {
       kb.className = 'kembalian';
-      kb.innerHTML = `<span style="font-weight:600">Kembalian</span><span class="muted">Isi uang diterima</span>`;
+      kb.innerHTML = `<span style="font-weight: 700">Kembalian</span><span class="muted">Isi uang diterima</span>`;
       bisa = false;
     } else if (kembali < 0) {
       kb.className = 'kembalian kurang';
-      kb.innerHTML = `<span style="font-weight:600">Uang kurang</span><span style="font-size:20px;font-weight:800" class="num">${rp(-kembali)}</span>`;
+      kb.innerHTML = `<span style="font-weight: 700">Uang kurang</span><span style="font-size:20px;font-weight: 700" class="num">${rp(-kembali)}</span>`;
       bisa = false;
     } else {
       kb.className = 'kembalian';
-      kb.innerHTML = `<span style="font-weight:600">Kembalian</span><span style="font-size:20px;font-weight:800" class="num">${rp(kembali)}</span>`;
+      kb.innerHTML = `<span style="font-weight: 700">Kembalian</span><span style="font-size:20px;font-weight: 700" class="num">${rp(kembali)}</span>`;
     }
   }
   if (!k.items.length) bisa = false;
@@ -1552,10 +1631,14 @@ async function halamanKeuangan(view, sub) {
   const bulanIni = S.info.hari_ini.slice(0, 7);
   const pilih = S.keuBulan || bulanIni;
   // Rekap hari ini selalu dari bulan berjalan, walau yang dipilih bulan lain
-  const [d, dIni] = await Promise.all([
+  const [d, dIni, perf] = await Promise.all([
     api('keuangan', null, { bulan: pilih }),
     pilih === bulanIni ? null : api('keuangan', null, { bulan: bulanIni }),
+    S.modePerforma === 'bulan' ? null : api('performa', null, { bulan: pilih, mode: S.modePerforma }),
   ]);
+  let grafikPerf = perf ? perf.grafik : d.grafik;
+  const judulPerforma = () => ({ hari: `Performa harian ${d.nama_bulan}`, minggu: 'Performa 8 minggu', bulan: 'Performa 6 bulan' })[S.modePerforma];
+  const opsiPerf = () => ({ labelUntung: 'Untung bersih', jarangLabel: S.modePerforma === 'hari' });
   S.keuBulan = d.bulan;
   const hari = ((dIni || d).rekap || []).find((r) => r.tanggal === S.info.hari_ini)
     || { tanggal: S.info.hari_ini, transaksi: 0, pendapatan: 0, untung: 0, pengeluaran: 0, tutup: null };
@@ -1564,7 +1647,7 @@ async function halamanKeuangan(view, sub) {
   if (d.untung_bersih_lalu !== null) {
     const l = d.untung_bersih_lalu;
     const ch = l !== 0 ? Math.round(((d.untung_bersih - l) / Math.abs(l)) * 100) : 0;
-    banding = `${ch >= 0 ? '▲' : '▼'} ${Math.abs(ch)}% dari ${d.nama_bulan_lalu}`;
+    banding = `${ikonTren(ch >= 0)}${Math.abs(ch)}% dari ${d.nama_bulan_lalu}`;
   }
   const tutup = hari.tutup;
   const adaData = d.transaksi > 0 || d.pengeluaran.length > 0 || d.bulan === bulanIni;
@@ -1587,7 +1670,7 @@ async function halamanKeuangan(view, sub) {
         </div>
         ${tutup
           ? `<div class="kotak-abu antara" style="padding:12px 14px">
-              <span style="display:flex;gap:8px;align-items:center;font-weight:600">${ikon(tutup.selisih === 0 ? 'cek' : 'awas', 18, 2.4)}${tutup.selisih === 0 ? 'Buku ditutup · kas cocok' : `Buku ditutup · selisih ${tutup.selisih > 0 ? '+' : '−'}${rp(Math.abs(tutup.selisih))}`}</span>
+              <span style="display:flex;gap:8px;align-items:center;font-weight: 700">${ikon(tutup.selisih === 0 ? 'cek' : 'awas', 18, 2.4)}${tutup.selisih === 0 ? 'Buku ditutup · kas cocok' : `Buku ditutup · selisih ${tutup.selisih > 0 ? '+' : '−'}${rp(Math.abs(tutup.selisih))}`}</span>
               <button type="button" class="btn-teks" data-tutupbuku="${hari.tanggal}">Ubah</button></div>`
           : `<button type="button" class="btn btn-hitam btn-besar" data-tutupbuku="${hari.tanggal}">Tutup buku hari ini</button>`}
       </section>
@@ -1607,8 +1690,8 @@ async function halamanKeuangan(view, sub) {
         <h2 class="judul-kartu">Rincian bulan ini</h2>
         <div class="daftar-baris">
           <div><span>Pendapatan <span class="muted-2">(${ribuan(d.transaksi)} transaksi)</span></span><strong class="num">${rp(d.pendapatan)}</strong></div>
-          <div><span>Modal barang terjual</span><span class="num teks-bahaya" style="font-weight:600">− ${rp(d.modal)}</span></div>
-          <div><span>Biaya operasional</span><span class="num teks-bahaya" style="font-weight:600">− ${rp(d.operasional)}</span></div>
+          <div><span>Modal barang terjual</span><span class="num teks-bahaya" style="font-weight: 700">− ${rp(d.modal)}</span></div>
+          <div><span>Biaya operasional</span><span class="num teks-bahaya" style="font-weight: 700">− ${rp(d.operasional)}</span></div>
           <div class="garis-tipis"></div>
           <div><strong>Untung bersih</strong><strong class="num" style="font-size:18px">${rp(d.untung_bersih)}</strong></div>
         </div>
@@ -1624,9 +1707,14 @@ async function halamanKeuangan(view, sub) {
     <div class="kolom">
       ${adaData ? `
       <section class="card kartu-isi kolom" style="gap:16px">
-        <h2 class="judul-kartu">Performa 6 bulan</h2>
-        <div class="legenda"><span><i class="seri-p"></i>Pendapatan</span><span><i class="seri-u"></i>Untung bersih</span></div>
-        ${grafikKurva(d.grafik, { labelUntung: 'Untung bersih' })}
+        <div class="antara" style="align-items:flex-start;flex-wrap:wrap;gap:10px">
+          <div><h2 class="judul-kartu" data-judul-performa>${judulPerforma()}</h2>
+            <div class="legenda" style="margin-top:10px"><span><i class="seri-p"></i>Pendapatan</span><span><i class="seri-u"></i>Untung bersih</span></div></div>
+          <div class="seg kecil" role="group" aria-label="Rentang performa">
+            ${[['hari', 'Harian'], ['minggu', 'Mingguan'], ['bulan', 'Bulanan']].map(([m, l]) => `<button type="button" data-performa="${m}" aria-pressed="${S.modePerforma === m}">${l}</button>`).join('')}
+          </div>
+        </div>
+        <div data-grafik>${grafikPilihan(grafikPerf, opsiPerf())}</div>
         <div class="kotak-abu kolom" style="gap:4px;font-size:13px">
           <strong>Belanja stok bulan ini: ${rp(d.belanja_stok)}</strong>
           <span class="muted-2">Tidak dihitung lagi sebagai biaya, karena sudah masuk lewat modal barang terjual.</span>
@@ -1643,31 +1731,52 @@ async function halamanKeuangan(view, sub) {
     </div>
   </div>
 
-  ${d.rekap.length ? `<section class="card" style="overflow:hidden">
-    <div class="antara" style="padding:18px 20px;flex-wrap:wrap">
+  ${d.rekap.length ? `<section class="card rekap">
+    <div class="rekap-kepala">
       <h2 class="judul-kartu">Rekap harian ${esc(d.nama_bulan)}</h2>
-      <span class="muted-2" style="font-size:13px">Tutup buku tiap malam: cocokkan uang tunai di laci dengan catatan</span>
+      <span class="muted-2">Tutup buku tiap malam, cocokkan uang di laci.</span>
     </div>
-    <div class="tabel-wrap"><table class="t kartu-hp dua-kolom">
-      <thead><tr><th>Tanggal</th><th class="kanan">Transaksi</th><th class="kanan">Pendapatan</th><th class="kanan">Untung kotor</th><th class="kanan">Pengeluaran</th><th>Kas</th></tr></thead>
-      <tbody>${d.rekap.map((r) => {
-        let kas;
-        if (r.tutup) {
-          kas = r.tutup.selisih === 0
-            ? `<button type="button" class="badge b-soft" style="border:0" data-tutupbuku="${r.tanggal}" aria-label="Cocok, ubah tutup buku ${r.label}">${ikon('cek', 12, 3)}Cocok</button>`
-            : `<button type="button" class="badge b-warn" style="border:0" data-tutupbuku="${r.tanggal}">Selisih ${r.tutup.selisih > 0 ? '+' : '−'}${rp(Math.abs(r.tutup.selisih))}</button>`;
-        } else {
-          kas = `<span style="display:inline-flex;gap:8px;align-items:center"><span class="badge b-warn">Belum ditutup</span><button type="button" class="btn btn-kecil" data-tutupbuku="${r.tanggal}">Tutup buku</button></span>`;
-        }
-        return `<tr><td class="utama" style="font-weight:700">${esc(r.label)}${r.tanggal === S.info.hari_ini ? ' <span class="muted" style="font-weight:500">· hari ini</span>' : ''}</td>
-          <td class="kanan num" data-label="Transaksi">${ribuan(r.transaksi)}</td><td class="kanan num" style="font-weight:700" data-label="Pendapatan">${rp(r.pendapatan)}</td><td class="kanan num" data-label="Untung kotor">${rp(r.untung)}</td>
-          <td class="kanan num" data-label="Pengeluaran">${r.pengeluaran ? rp(r.pengeluaran) : '<span class="muted">—</span>'}</td><td class="lebar-hp" data-label="Kas">${kas}</td></tr>`;
-      }).join('')}</tbody></table></div>
+    <ul class="rekap-daftar">${d.rekap.map((r) => {
+      const kosong = !r.transaksi && !r.pengeluaran;
+      let status;
+      if (r.tutup) {
+        status = r.tutup.selisih === 0
+          ? `<button type="button" class="rekap-status ok" data-tutupbuku="${r.tanggal}" aria-label="Cocok, ubah tutup buku ${esc(r.label)}">${ikon('cek', 12, 3)}Cocok</button>`
+          : `<button type="button" class="rekap-status beda" data-tutupbuku="${r.tanggal}">Selisih ${r.tutup.selisih > 0 ? '+' : '−'}${rp(Math.abs(r.tutup.selisih))}</button>`;
+      } else {
+        status = `<button type="button" class="rekap-status buka" data-tutupbuku="${r.tanggal}">Tutup buku ${ikon('kanan', 12, 2.6)}</button>`;
+      }
+      const rincian = kosong ? 'Tidak ada transaksi'
+        : [`${ribuan(r.transaksi)} transaksi`, `untung ${rp(r.untung)}`, r.pengeluaran ? `keluar ${rp(r.pengeluaran)}` : ''].filter(Boolean).join(' · ');
+      return `<li class="${kosong ? 'sepi' : ''}">
+        <div class="rekap-kiri">
+          <span class="rekap-tgl">${esc(r.label)}${r.tanggal === S.info.hari_ini ? ' <span class="muted">· hari ini</span>' : ''}</span>
+          <span class="rekap-rinci">${rincian}</span>
+        </div>
+        <div class="rekap-kanan">
+          <span class="rekap-uang num">${kosong ? '—' : rp(r.pendapatan)}</span>
+          ${status}
+        </div>
+      </li>`;
+    }).join('')}</ul>
   </section>` : ''}`;
 
   if (sub === 'pengeluaran') history.replaceState(null, '', '#pengeluaran');
+  gulirKeAktif(view);
 
-  view.onclick = (e) => {
+  view.onclick = async (e) => {
+    const pf = e.target.closest('[data-performa]');
+    if (pf) {
+      S.modePerforma = pf.dataset.performa;
+      $$('[data-performa]', view).forEach((b) => b.setAttribute('aria-pressed', b === pf));
+      $('[data-judul-performa]', view).textContent = judulPerforma();
+      try {
+        grafikPerf = S.modePerforma === 'bulan' ? d.grafik : (await api('performa', null, { bulan: d.bulan, mode: S.modePerforma })).grafik;
+        $('[data-grafik]', view).innerHTML = grafikPilihan(grafikPerf, opsiPerf());
+        gulirKeAktif(view);
+      } catch (err) { toast(err.message, true); }
+      return;
+    }
     const un = e.target.closest('[data-unduh]');
     if (un) return menuPop(un, [
       [ikon('tabel', 18), 'Excel (.xlsx)', () => (location.href = `laporan.php?bulan=${d.bulan}&format=xlsx`)],
@@ -1742,8 +1851,8 @@ async function modalTutupBuku(tanggal) {
         if (!inp.value) { hasil.className = 'kembalian'; hasil.innerHTML = '<span class="muted">Isi uang fisik untuk melihat selisih</span>'; return; }
         const s = v - d.tunai;
         hasil.className = 'kembalian' + (s !== 0 ? ' kurang' : '');
-        hasil.innerHTML = s === 0 ? `<span style="font-weight:600">Cocok</span><strong>${ikon('cek', 20, 2.5)}</strong>`
-          : `<span style="font-weight:600">Selisih (${s > 0 ? 'lebih' : 'kurang'})</span><span class="num" style="font-size:20px;font-weight:800">${s > 0 ? '+' : '−'}${rp(Math.abs(s))}</span>`;
+        hasil.innerHTML = s === 0 ? `<span style="font-weight: 700">Cocok</span><strong>${ikon('cek', 20, 2.5)}</strong>`
+          : `<span style="font-weight: 700">Selisih (${s > 0 ? 'lebih' : 'kurang'})</span><span class="num" style="font-size:20px;font-weight: 700">${s > 0 ? '+' : '−'}${rp(Math.abs(s))}</span>`;
       };
       pasangUang(inp, upd);
       upd(angka(inp.value));
@@ -1789,8 +1898,9 @@ function modalRincianPengeluaran(d) {
 // ---------- Halaman: Produk & Stok ----------
 async function halamanProduk(view, sub) {
   const d = await api('produk');
-  if (sub === 'menipis' && TAMPIL_MENIPIS) { S.produkFilter = 'menipis'; history.replaceState(null, '', '#produk'); }
-  const kat = S.info.kategori;
+  // Filter di halaman Produk sudah dihapus: selalu tampilkan semua barang.
+  S.produkFilter = 'semua';
+  if (sub === 'menipis') history.replaceState(null, '', '#produk');
   const r = d.ringkasan;
 
   view.innerHTML = `
@@ -1816,11 +1926,6 @@ async function halamanProduk(view, sub) {
 
   <div class="kolom" style="gap:12px">
     <label class="cari cari-besar">${ikon('cari', 18)}<input type="search" data-cari aria-label="Cari barang" placeholder="Cari barang atau barcode" value="${esc(S.produkCari)}"></label>
-    <div class="pilih-grid filter-produk" style="--kol:3" role="group" aria-label="Filter">
-      <button type="button" class="pilihan" data-f="semua">Semua</button>
-      ${TAMPIL_MENIPIS ? `<button type="button" class="pilihan" data-f="menipis">Stok menipis · ${ribuan(r.perlu_belanja)}</button>` : ''}
-      ${kat.map((k) => `<button type="button" class="pilihan" data-f="${k.id}">${esc(k.nama)}</button>`).join('')}
-    </div>
   </div>
 
   <div class="antara"><h2 class="judul-kartu">Daftar barang</h2><span class="muted-2" style="font-size:13px" data-jumlah></span></div>
@@ -1832,7 +1937,7 @@ async function halamanProduk(view, sub) {
     const daftar = d.produk.filter((p) => {
       if (q && !(p.nama.toLowerCase().includes(q) || (p.barcode || '').includes(q))) return false;
       if (S.produkFilter === 'semua') return true;
-      if (S.produkFilter === 'menipis') return !p.is_jasa && p.stok <= p.stok_min;
+      if (S.produkFilter === 'menipis') return !p.is_jasa && p.stok <= BATAS_MENIPIS;
       return String(p.kategori_id) === S.produkFilter;
     });
     $('[data-jumlah]', view).textContent = `${ribuan(daftar.length)} ditampilkan`;
@@ -1840,7 +1945,7 @@ async function halamanProduk(view, sub) {
       const u = p.harga_jual - p.harga_beli;
       const pc = p.harga_beli ? Math.round((u / p.harga_beli) * 100) : 100;
       const habis = !p.is_jasa && p.stok <= 0;
-      const tipis = !p.is_jasa && !habis && p.stok <= p.stok_min;
+      const tipis = !p.is_jasa && !habis && p.stok <= BATAS_MENIPIS;
       const kelasStok = habis ? 'b-bahaya' : tipis && TAMPIL_MENIPIS ? 'b-warn' : 'b-soft';
       return `<li class="card kartu-produk">
         <div class="kp-atas">
@@ -1935,14 +2040,14 @@ function modalProduk(p, selesai) {
           <datalist id="satuan-list">${SATUAN_ATK.map((s) => `<option>${s}</option>`).join('')}</datalist></label>
       </div>
       <div class="chips" data-satuanpilih style="flex-wrap:wrap;margin:0;padding:0;overflow:visible" role="group" aria-label="Pilihan satuan">${SATUAN_ATK.map((s) => `<button type="button" class="chip" data-satuan="${s}" aria-pressed="${s === p.satuan}">${s}</button>`).join('')}</div>
-      <label style="display:flex;gap:10px;align-items:center;min-height:44px;font-weight:600"><input type="checkbox" name="is_jasa" class="centang"${p.is_jasa ? ' checked' : ''}>Barang jasa (fotokopi, print, laminating) — tanpa stok</label>
+      <label style="display:flex;gap:10px;align-items:center;min-height:44px;font-weight: 700"><input type="checkbox" name="is_jasa" class="centang"${p.is_jasa ? ' checked' : ''}>Barang jasa (fotokopi, print, laminating) — tanpa stok</label>
       <div class="grid2">
         <label class="label">Harga beli / modal<input class="field" name="harga_beli" value="${nilaiUang(p.harga_beli)}" placeholder="Rp 0"></label>
         <label class="label">Harga jual<input class="field" name="harga_jual" value="${nilaiUang(p.harga_jual)}" placeholder="Rp 0" required></label>
       </div>
       <div class="kembalian" data-untung style="padding:12px 16px"></div>
-      <div class="kolom" data-kemasanbox style="gap:12px;border:1px dashed var(--putus);border-radius:12px;padding:14px">
-        <label style="display:flex;gap:10px;align-items:center;min-height:40px;font-weight:600"><input type="checkbox" class="centang" data-adakemasan${punyaKemasan(p) ? ' checked' : ''}><span>Dibeli per kemasan, dijual eceran per <span data-nmkecil></span> <span class="ket muted" style="font-weight:400">— mis. beli 1 pak isi 8, jual per pcs</span></span></label>
+      <div class="kolom" data-kemasanbox style="gap:12px;border:1px dashed var(--putus);border-radius:16px;padding:14px">
+        <label style="display:flex;gap:10px;align-items:center;min-height:40px;font-weight: 700"><input type="checkbox" class="centang" data-adakemasan${punyaKemasan(p) ? ' checked' : ''}><span>Dibeli per kemasan, dijual eceran per <span data-nmkecil></span> <span class="ket muted" style="font-weight:400">— mis. beli 1 pak isi 8, jual per pcs</span></span></label>
         <div class="kolom" data-kemasanisi style="gap:12px">
           <div class="chips" data-kemasanpilih style="flex-wrap:wrap;margin:0;padding:0;overflow:visible" role="group" aria-label="Pilihan kemasan">${['pak', 'box', 'dus', 'lusin', 'rim', 'kodi', 'gross', 'set'].map((s) => `<button type="button" class="chip" data-kemasan="${s}">${s}</button>`).join('')}</div>
           <div class="grid2">
@@ -1954,13 +2059,13 @@ function modalProduk(p, selesai) {
             <label class="label"><span>Stok dalam <span data-nmkemasan></span> <span class="ket">opsional, mengisi stok otomatis</span></span><input class="field" type="number" min="0" inputmode="numeric" name="stok_besar" placeholder="mis. 5"></label>
           </div>
           <div class="kembalian" data-infokemasan style="padding:12px 16px"></div>
-          <label style="display:flex;gap:10px;align-items:center;min-height:40px;font-weight:600"><input type="checkbox" class="centang" data-jualkemasan${p.harga_jual_besar > 0 ? ' checked' : ''}><span>Juga dijual utuh per <span data-nmkemasan></span> di kasir</span></label>
+          <label style="display:flex;gap:10px;align-items:center;min-height:40px;font-weight: 700"><input type="checkbox" class="centang" data-jualkemasan${p.harga_jual_besar > 0 ? ' checked' : ''}><span>Juga dijual utuh per <span data-nmkemasan></span> di kasir</span></label>
           <label class="label" data-jualkemasanbox><span>Harga jual per <span data-nmkemasan></span> <span class="ket" data-saranbesar></span></span><input class="field" name="harga_jual_besar" value="${nilaiUang(p.harga_jual_besar)}" placeholder="Rp 0"></label>
         </div>
       </div>
-      <div class="grid2" data-stokbox>
+      <div class="kolom" data-stokbox>
         <label class="label"><span>${baru ? 'Stok awal' : 'Stok sekarang'} <span class="ket">dalam <span data-nmkecil></span></span></span><input class="field" type="number" inputmode="numeric" name="stok" value="${p.stok}"></label>
-        <label class="label">Stok minimum <span class="ket">Muncul label "Menipis" bila stok ≤ angka ini</span><input class="field" type="number" min="0" inputmode="numeric" name="stok_min" value="${p.stok_min}"></label>
+        <input type="hidden" name="stok_min" value="${p.stok_min}">
       </div>
       <label class="label">Barcode <span class="ket">Boleh kosong. Klik kolom lalu scan.</span><input class="field" name="barcode" maxlength="64" value="${esc(p.barcode || '')}" placeholder="—"></label>
     </form>`,
@@ -2097,7 +2202,7 @@ function modalOpname(produk, selesai) {
       <div class="kolom" style="gap:0" data-daftar>${fisik.map((p) => `
         <label class="opname-baris" data-nama="${esc(p.nama.toLowerCase())}">
           <span class="thumb">${gambarBarang(p)}</span>
-          <span style="flex:1;min-width:0"><span style="display:block;font-weight:600">${esc(p.nama)}</span><span class="muted" style="font-size:12px">Sebelumnya ${ribuan(p.stok)} ${esc(p.satuan)} · min. ${ribuan(p.stok_min)}</span></span>
+          <span style="flex:1;min-width:0"><span style="display:block;font-weight: 700">${esc(p.nama)}</span><span class="muted" style="font-size:12px">Sebelumnya ${ribuan(p.stok)} ${esc(p.satuan)}</span></span>
           <input class="field num" type="number" min="0" inputmode="numeric" data-id="${p.id}" data-awal="${p.stok}" value="${p.stok || ''}" placeholder="0" aria-label="Stok ${esc(p.nama)}" style="width:96px;text-align:right;font-weight:700">
           <span class="muted" style="width:40px;font-size:12px">${esc(p.satuan)}</span>
         </label>`).join('')}</div>
@@ -2146,7 +2251,7 @@ function modalBelanja(produk, pilihId, selesai) {
   modal({
     judul: 'Catat belanja stok',
     isi: `<label class="label">Barang<select class="field" data-pid>${fisik.map((p) => `<option value="${p.id}"${p.id === pilihId ? ' selected' : ''}>${esc(p.nama)} (stok ${ribuan(p.stok)})</option>`).join('')}</select></label>
-      <div class="kolom" data-belibox style="gap:8px"><span style="font-size:13px;font-weight:600">Beli per</span>
+      <div class="kolom" data-belibox style="gap:8px"><span style="font-size:13px;font-weight: 700">Beli per</span>
         <div class="seg" role="group" aria-label="Beli per" style="display:grid;grid-template-columns:1fr 1fr"><button type="button" data-per="0"></button><button type="button" data-per="1"></button></div></div>
       <div class="grid2">
         <label class="label"><span>Jumlah dibeli <span class="ket" data-satqty></span></span><input class="field" type="number" min="1" inputmode="numeric" data-qty placeholder="0"></label>
@@ -2268,7 +2373,7 @@ async function halamanPengaturan(view) {
       <div class="kolom" style="gap:0">${akun.map((a) => `
         <div class="opname-baris">
           <span class="avatar" style="background:var(--isian);color:var(--teks)">${esc(inisial(a.nama))}</span>
-          <span style="flex:1;min-width:0"><span style="display:block;font-weight:600">${esc(a.nama)}</span><span class="muted" style="font-size:12px">@${esc(a.username)} · ${a.peran === 'superadmin' ? 'Super admin' : 'Pemilik'}</span></span>
+          <span style="flex:1;min-width:0"><span style="display:block;font-weight: 700">${esc(a.nama)}</span><span class="muted" style="font-size:12px">@${esc(a.username)} · ${a.peran === 'superadmin' ? 'Super admin' : 'Pemilik'}</span></span>
           <button type="button" class="btn btn-kecil" data-aturpw="${a.id}" data-nama="${esc(a.nama)}">${ikon('kunci', 16)}Atur password</button>
         </div>`).join('')}</div>
     </section>` : ''}
@@ -2675,18 +2780,17 @@ async function halamanPengeluaran(view) {
   const hari = S.info.hari_ini;
   const kemarin = (() => { const [y, m, d] = hari.split('-').map(Number); const x = new Date(y, m - 1, d - 1); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; })();
   const pendek = (ymd) => { const [, m, d] = ymd.split('-').map(Number); return `${d} ${BULAN[m - 1].slice(0, 3)}`; };
-  const f = { kategori: KATEGORI_PENGELUARAN[0], tanggal: hari, pilihTgl: 'hari' };
+  const f = { kategori: '', tanggal: hari, pilihTgl: 'hari' };
 
   const gambarForm = () => {
     view.innerHTML = `
     ${kepalaAnak({ judul: 'Catat pengeluaran', kembali: '#keuangan', labelKembali: 'Kembali ke keuangan' })}
     <form class="isi-sempit kolom" data-form-peng novalidate style="gap:18px">
       <p class="muted-2" style="margin:0;font-size:15px;line-height:1.5">Catat biaya toko supaya untung bersih tetap akurat.</p>
-      <div class="kolom" style="gap:10px">
-        <span id="kat-label" class="label-kuat">Kategori</span>
-        <div class="pilih-grid" style="--kol:3" role="radiogroup" aria-labelledby="kat-label">
-          ${KATEGORI_PENGELUARAN.map((k) => `<button type="button" class="pilihan" role="radio" data-kat="${esc(k)}" aria-checked="${f.kategori === k}">${esc(k)}</button>`).join('')}
-        </div>
+      <div class="kolom" style="gap:8px">
+        <label for="kategori" class="label-kuat">Kategori</label>
+        <input id="kategori" class="field" list="daftar-kat" maxlength="60" autocomplete="off" placeholder="Misal: Listrik, Air, Transport" value="${esc(f.kategori)}">
+        <datalist id="daftar-kat">${KATEGORI_PENGELUARAN.map((k) => `<option value="${esc(k)}">`).join('')}</datalist>
       </div>
       <div class="kolom" style="gap:8px">
         <label for="jumlah" class="label-kuat">Jumlah</label>
@@ -2703,13 +2807,13 @@ async function halamanPengeluaran(view) {
         <input class="field" type="date" data-tgl-isi value="${hari}" max="${hari}" aria-label="Tanggal pengeluaran" hidden>
       </div>
       <div class="kolom" style="gap:8px">
-        <label for="catatan" class="label-kuat">Catatan <span class="muted-2" style="font-weight:500">(opsional)</span></label>
+        <label for="catatan" class="label-kuat">Catatan <span class="muted-2" style="font-weight: 400">(opsional)</span></label>
         <textarea id="catatan" class="field" rows="3" maxlength="255" placeholder="Misal: token listrik 100 kWh"></textarea>
       </div>
       <div class="kotak-abu" style="display:flex;gap:10px">
         ${ikon('info', 20, 2.2)}
         <div class="kolom" style="gap:4px"><strong style="font-size:14px">Hanya untuk biaya operasional</strong>
-          <span class="muted-2" style="line-height:1.45">Listrik, toner, plastik, transport, dan biaya toko lainnya. Pembelian barang dagangan dicatat lewat <a href="#produk" style="font-weight:600">Belanja stok</a>.</span></div>
+          <span class="muted-2" style="line-height:1.45">Listrik, toner, plastik, transport, dan biaya toko lainnya. Pembelian barang dagangan dicatat lewat <a href="#produk" style="font-weight: 700">Belanja stok</a>.</span></div>
       </div>
       <div class="kaki-tetap">
         <a href="#keuangan" class="btn btn-besar">Batal</a>
@@ -2730,8 +2834,6 @@ async function halamanPengeluaran(view) {
       h.setAttribute('role', salah ? 'alert' : 'note');
     };
     view.onclick = (e) => {
-      const k = e.target.closest('[data-kat]');
-      if (k) { f.kategori = k.dataset.kat; $('[data-kat]', view).forEach((b) => b.setAttribute('aria-checked', b === k)); return; }
       const t = e.target.closest('[data-tgl]');
       if (t) {
         f.pilihTgl = t.dataset.tgl;
@@ -2742,6 +2844,10 @@ async function halamanPengeluaran(view) {
     };
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
+      const kat = $('#kategori', view);
+      f.kategori = kat.value.trim();
+      kat.setAttribute('aria-invalid', !f.kategori);
+      if (!f.kategori) { toast('Isi kategori pengeluaran dulu', true); return kat.focus(); }
       const nilai = angka(jumlah.value);
       if (!nilai) { tandaiGalat(true); return jumlah.focus(); }
       f.tanggal = f.pilihTgl === 'hari' ? hari : f.pilihTgl === 'kemarin' ? kemarin : (tglIsi.value || hari);
@@ -2766,7 +2872,7 @@ async function halamanPengeluaran(view) {
       <p class="muted-2">${esc(f.kategori)} · ${rp(nilai)} · ${d} ${BULAN[m - 1].slice(0, 3)} ${y}</p>
       ${keu ? `<div class="card antara" style="width:100%;padding:16px;align-items:baseline"><span class="muted-2">Untung bersih ${esc(keu.nama_bulan)}</span><strong class="num" style="font-size:20px">${rp(keu.untung_bersih)}</strong></div>` : ''}
       <button type="button" class="btn btn-hitam btn-besar lebar-penuh" data-lagi>Catat lagi</button>
-      <a href="#keuangan" style="min-height:48px;display:flex;align-items:center;font-weight:600;text-decoration:none">Kembali ke keuangan</a>
+      <a href="#keuangan" style="min-height:48px;display:flex;align-items:center;font-weight: 700;text-decoration:none">Kembali ke keuangan</a>
     </div>`;
     view.onclick = (e) => { if (e.target.closest('[data-lagi]')) { f.tanggal = hari; f.pilihTgl = 'hari'; gambarForm(); } };
   };

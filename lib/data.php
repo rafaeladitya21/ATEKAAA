@@ -33,6 +33,60 @@ function ringkas_penjualan(string $dari, string $sampai): array
     return $r;
 }
 
+/**
+ * Grafik performa (pendapatan & untung bersih) sampai bulan terpilih.
+ * mode: 'hari' (tiap hari di bulan itu), 'minggu' (8 minggu terakhir, Senin–Minggu), 'bulan' (6 bulan terakhir).
+ */
+function grafik_performa(string $ym, string $mode): array
+{
+    $singkat = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    $today = date('Y-m-d');
+    $awalBulan = new DateTimeImmutable("$ym-01");
+    $akhirBulan = $awalBulan->modify('first day of next month'); // eksklusif
+
+    // [awal, akhir eksklusif, label, judul] per titik
+    $titik = [];
+    if ($mode === 'hari') {
+        for ($d = $awalBulan; $d < $akhirBulan; $d = $d->modify('+1 day')) {
+            $titik[] = [$d, $d->modify('+1 day'), $d->format('j'),
+                NAMA_HARI[(int) $d->format('w')] . ', ' . $d->format('j') . ' ' . NAMA_BULAN[(int) $d->format('n')]];
+        }
+    } elseif ($mode === 'minggu') {
+        $ujung = min($akhirBulan->modify('-1 day')->format('Y-m-d'), $today);
+        $senin = (new DateTimeImmutable($ujung))->modify('monday this week');
+        for ($i = 7; $i >= 0; $i--) {
+            $a = $senin->modify("-$i week");
+            $z = $a->modify('+6 day');
+            $titik[] = [$a, $a->modify('+7 day'), $a->format('j') . ' ' . $singkat[(int) $a->format('n')],
+                $a->format('j') . ' ' . $singkat[(int) $a->format('n')] . ' – ' . $z->format('j') . ' ' . $singkat[(int) $z->format('n')] . ' ' . $z->format('Y')];
+        }
+    } else {
+        for ($i = 5; $i >= 0; $i--) {
+            $m = $awalBulan->modify("-$i month");
+            $titik[] = [$m, $m->modify('first day of next month'), $singkat[(int) $m->format('n')], NAMA_BULAN[(int) $m->format('n')] . ' ' . $m->format('Y')];
+        }
+    }
+    if (!$titik) return [];
+
+    $dari = $titik[0][0]->format('Y-m-d');
+    $sampai = end($titik)[1]->format('Y-m-d');
+    $jual = q('SELECT waktu::date d, SUM(total) p, SUM(total_modal) m FROM transaksi WHERE waktu >= ? AND waktu < ? GROUP BY d', [$dari, $sampai])->fetchAll(PDO::FETCH_UNIQUE);
+    $ops = q('SELECT tanggal, SUM(jumlah) FROM pengeluaran WHERE tanggal >= ? AND tanggal < ? GROUP BY tanggal', [$dari, $sampai])->fetchAll(PDO::FETCH_KEY_PAIR);
+
+    $hasil = [];
+    $n = count($titik);
+    foreach ($titik as $i => [$a, $b, $label, $judul]) {
+        $ka = $a->format('Y-m-d');
+        $kb = $b->format('Y-m-d');
+        $p = $m = $o = 0;
+        foreach ($jual as $tgl => $r) if ($tgl >= $ka && $tgl < $kb) { $p += (int) $r['p']; $m += (int) $r['m']; }
+        foreach ($ops as $tgl => $v) if ($tgl >= $ka && $tgl < $kb) $o += (int) $v;
+        $aktif = $mode === 'hari' ? $ka === $today : $i === $n - 1;
+        $hasil[] = ['label' => $label, 'judul' => $judul, 'pendapatan' => $p, 'untung' => $p - $m - $o, 'aktif' => $aktif, 'nanti' => $ka > $today];
+    }
+    return $hasil;
+}
+
 function keuangan(string $ym): array
 {
     [$a, $b] = rentang_bulan($ym);
@@ -47,17 +101,7 @@ function keuangan(string $ym): array
     $prevBersih = $pj['pendapatan'] - $pj['modal'] - $pops;
     $adaPrev = $pj['n'] > 0;
 
-    // grafik 6 bulan sampai bulan terpilih
-    $grafik = [];
-    $singkat = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-    for ($i = 5; $i >= 0; $i--) {
-        $m = (new DateTimeImmutable("$ym-01"))->modify("-$i month");
-        [$ma, $mb] = rentang_bulan($m->format('Y-m'));
-        $r = ringkas_penjualan($ma, $mb);
-        $o = (int) q('SELECT COALESCE(SUM(jumlah),0) FROM pengeluaran WHERE tanggal >= ? AND tanggal < ?', [$ma, $mb])->fetchColumn();
-        $grafik[] = ['label' => $singkat[(int) $m->format('n')], 'judul' => NAMA_BULAN[(int) $m->format('n')] . ' ' . $m->format('Y'),
-            'pendapatan' => $r['pendapatan'], 'untung' => $r['pendapatan'] - $r['modal'] - $o, 'aktif' => $i === 0];
-    }
+    $grafik = grafik_performa($ym, 'bulan');
 
     $perKat = q('SELECT kategori, SUM(jumlah) jumlah FROM pengeluaran WHERE tanggal >= ? AND tanggal < ? GROUP BY kategori ORDER BY jumlah DESC', [$a, $b])->fetchAll();
     $daftarPeng = q('SELECT * FROM pengeluaran WHERE tanggal >= ? AND tanggal < ? ORDER BY tanggal DESC, id DESC', [$a, $b])->fetchAll();

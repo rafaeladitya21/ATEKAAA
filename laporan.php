@@ -132,29 +132,29 @@ if ($format === 'xlsx') {
 <link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16x16.png">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
 <link rel="manifest" href="assets/site.webmanifest">
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap" rel="stylesheet">
 <style>
 @page { size: A4; margin: 14mm; }
 * { box-sizing: border-box; }
-body { margin: 0; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; color: #0A0A0A; font-size: 11pt; background: #F4F4F3; }
+body { margin: 0; font-family: 'Inter', system-ui, sans-serif; color: #0A0A0A; font-size: 11pt; background: #F4F4F3; }
 .kertas { max-width: 210mm; margin: 20px auto; background: #fff; padding: 14mm; }
-h1 { font-size: 20pt; margin: 0; font-weight: 800; }
+h1 { font-size: 20pt; margin: 0; font-weight: 700; }
 h2 { font-size: 12pt; margin: 22px 0 8px; }
 .sub { color: #6B6B6B; margin-top: 2px; }
-.ringkas { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid #E8E8E6; border-radius: 10px; margin-top: 16px; overflow: hidden; }
+.ringkas { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid #E8E8E6; border-radius: 16px; margin-top: 16px; overflow: hidden; }
 .ringkas div { padding: 10px 12px; }
 .ringkas div + div { border-left: 1px solid #E8E8E6; }
 .ringkas .l { font-size: 9pt; color: #6B6B6B; }
-.ringkas .v { font-size: 13pt; font-weight: 800; margin-top: 2px; }
+.ringkas .v { font-size: 13pt; font-weight: 700; margin-top: 2px; }
 .ringkas .hitam { background: #0A0A0A; color: #fff; }
 .ringkas .hitam .l { color: #B5B5B5; }
 table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
-th { text-align: left; font-weight: 600; color: #6B6B6B; border-bottom: 1px solid #0A0A0A; padding: 5px 6px; }
+th { text-align: left; font-weight: 700; color: #6B6B6B; border-bottom: 1px solid #0A0A0A; padding: 5px 6px; }
 td { padding: 4px 6px; border-bottom: 1px solid #EDEDEB; }
 .k { text-align: right; white-space: nowrap; }
 tfoot td { font-weight: 700; border-top: 1px solid #0A0A0A; border-bottom: 0; }
 .tombol { position: fixed; top: 16px; right: 16px; display: flex; gap: 8px; }
-.tombol button { min-height: 44px; padding: 0 18px; border-radius: 12px; border: 0; background: #0A0A0A; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.tombol button { min-height: 44px; padding: 0 18px; border-radius: 16px; border: 0; background: #0A0A0A; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
 .kaki { margin-top: 24px; font-size: 8.5pt; color: #6B6B6B; }
 @media print { body { background: #fff; } .kertas { margin: 0; padding: 0; max-width: none; } .tombol { display: none; } tr { break-inside: avoid; } }
 </style>

@@ -39,9 +39,12 @@ function int_val($v): int
     return (int) $v;
 }
 
+// Batas stok menipis: sama rata untuk semua barang (stok ≤ 3).
+const BATAS_MENIPIS = 3;
+
 function jumlah_menipis(): int
 {
-    return (int) q('SELECT COUNT(*) FROM produk WHERE aktif=1 AND is_jasa=0 AND stok <= stok_min')->fetchColumn();
+    return (int) q('SELECT COUNT(*) FROM produk WHERE aktif=1 AND is_jasa=0 AND stok <= ' . BATAS_MENIPIS)->fetchColumn();
 }
 
 function info_dasar(): array
@@ -189,7 +192,7 @@ try {
                 FROM transaksi t JOIN transaksi_item ti ON ti.transaksi_id=t.id
                 GROUP BY t.id ORDER BY t.waktu DESC, t.id DESC LIMIT 8")->fetchAll();
 
-            $menipis = q('SELECT id, nama, satuan, stok, stok_min FROM produk WHERE aktif=1 AND is_jasa=0 AND stok <= stok_min ORDER BY (stok::numeric / GREATEST(stok_min,1)) ASC, nama LIMIT 6')->fetchAll();
+            $menipis = q('SELECT id, nama, satuan, stok, stok_min FROM produk WHERE aktif=1 AND is_jasa=0 AND stok <= ' . BATAS_MENIPIS . ' ORDER BY stok ASC, nama LIMIT 100')->fetchAll();
 
             out([
                 'hari_ini' => $hi,
@@ -349,7 +352,7 @@ try {
                     'jenis' => count($produk),
                     'nilai_stok' => $nilai,
                     'untung_rata' => $persen ? round(array_sum($persen) / count($persen)) : 0,
-                    'perlu_belanja' => count(array_filter($fisik, fn($p) => $p['stok'] <= $p['stok_min'])),
+                    'perlu_belanja' => count(array_filter($fisik, fn($p) => $p['stok'] <= BATAS_MENIPIS)),
                 ],
                 'bulan' => NAMA_BULAN[(int) date('n')],
             ]);
@@ -504,6 +507,12 @@ try {
         // ================= KEUANGAN =================
         case 'keuangan':
             out(keuangan(preg_match('/^\d{4}-\d{2}$/', $_GET['bulan'] ?? '') ? $_GET['bulan'] : date('Y-m')));
+
+        case 'performa': {
+            $ym = preg_match('/^\d{4}-\d{2}$/', $_GET['bulan'] ?? '') ? $_GET['bulan'] : date('Y-m');
+            $mode = in_array($_GET['mode'] ?? '', ['hari', 'minggu', 'bulan'], true) ? $_GET['mode'] : 'bulan';
+            out(['grafik' => grafik_performa($ym, $mode)]);
+        }
 
         case 'simpan_pengeluaran': {
             $in = body();

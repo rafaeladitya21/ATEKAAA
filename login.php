@@ -56,22 +56,22 @@ $logo = $set['logo'] ?: '';
 <link rel="manifest" href="assets/site.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/app.css?v=<?= filemtime(__DIR__ . '/assets/app.css') ?>">
 <style>
 .masuk { min-height: 100vh; display: flex; }
 .masuk-kiri { flex: 1 1 50%; background: var(--sb); color: #fff; display: flex; flex-direction: column; justify-content: space-between; padding: 40px; gap: 32px; }
 .masuk-kiri img { width: min(360px, 80%); height: auto; display: block; }
 .masuk-kiri .logo-kartu { display: inline-block; }
-.masuk-kiri h2 { margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -.02em; line-height: 1.2; max-width: 420px; }
+.masuk-kiri h2 { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -.02em; line-height: 1.2; max-width: 420px; }
 .masuk-kiri p { margin: 10px 0 0; color: #9A9A9A; max-width: 420px; line-height: 1.6; }
 .masuk-kanan { flex: 1 1 50%; display: flex; align-items: center; justify-content: center; padding: 32px 20px; }
 .masuk-form { width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 16px; }
-.masuk-form h1 { margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -.02em; }
+.masuk-form h1 { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -.02em; }
 .sandi { position: relative; }
 .sandi .field { padding-right: 52px; }
-.sandi button { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 44px; height: 40px; border: 0; background: none; color: var(--abu); border-radius: 10px; display: flex; align-items: center; justify-content: center; }
-.galat { border: 1px dashed var(--teks); border-radius: 12px; padding: 12px 14px; font-weight: 600; font-size: 13px; }
+.sandi button { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 44px; height: 40px; border: 0; background: none; color: var(--abu); border-radius: 16px; display: flex; align-items: center; justify-content: center; }
+.galat { border: 1px dashed var(--teks); border-radius: 16px; padding: 12px 14px; font-weight: 700; font-size: 13px; }
 @media (max-width: 800px) {
   .masuk { flex-direction: column; }
   .masuk-kiri { flex: none; padding: 24px 20px; gap: 16px; }
